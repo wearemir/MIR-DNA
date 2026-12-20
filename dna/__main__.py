@@ -6,7 +6,7 @@ import soundfile as sf
 from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,
- QLabel,QPushButton,QTextEdit,QFileDialog,QCheckBox,QSpinBox,QMessageBox,QSlider)
+ QLabel,QPushButton,QTextEdit,QFileDialog,QCheckBox,QSpinBox,QMessageBox,QSlider,QLineEdit)
 
 from .engine import analyse, generate_pack
 
@@ -90,6 +90,15 @@ class Window(QMainWindow):
         row.addWidget(QLabel("Variations")); self.n=QSpinBox(); self.n.setRange(1,16); self.n.setValue(5); row.addWidget(self.n)
         self.gb=QPushButton("GENERATE WAVS"); self.gb.setEnabled(False); self.gb.clicked.connect(self.generate); row.addWidget(self.gb)
         lay.addLayout(row)
+        save_row=QHBoxLayout()
+        save_row.addWidget(QLabel("SAVE WAVS TO"))
+        default_folder=str(Path.home()/"Documents"/"DNA by MIR"/"Sound Packs")
+        self.save_path=QLineEdit(default_folder)
+        self.save_path.setPlaceholderText("Choose where generated WAV files will be saved")
+        save_row.addWidget(self.save_path,1)
+        browse=QPushButton("BROWSE…"); browse.clicked.connect(self.choose_save_folder)
+        save_row.addWidget(browse)
+        lay.addLayout(save_row)
         note=QLabel("Offline • CPU-first • Only generated sounds are exported • Original audio is not exported as stems")
         note.setStyleSheet("color:#888"); lay.addWidget(note)
         self.setCentralWidget(w)
@@ -136,10 +145,17 @@ class Window(QMainWindow):
             "The original track is not exported or saved as separated stems."
         )
         self.status.setText("Selected section analysed."); self.ab.setEnabled(True); self.gb.setEnabled(True)
+    def choose_save_folder(self):
+        current=self.save_path.text().strip() or str(Path.home())
+        folder=QFileDialog.getExistingDirectory(self,"Choose WAV export folder",current)
+        if folder: self.save_path.setText(folder)
     def generate(self):
         kinds=[name for name,box in (("kick",self.k),("bass",self.bass),("synth",self.s)) if box.isChecked()]
         if not kinds: QMessageBox.information(self,"DNA","Select kick, bass or synth."); return
-        folder=Path.home()/"Documents"/"DNA by MIR"/"Sound Packs"
+        folder=Path(self.save_path.text().strip()).expanduser()
+        if not self.save_path.text().strip():
+            QMessageBox.information(self,"DNA","Choose a folder for the generated WAV files.")
+            return
         try:
             made=generate_pack(self.data,kinds,self.n.value(),folder)
             QMessageBox.information(self,"DNA",f"Exported {len(made)} WAV files to:\n{folder}")
