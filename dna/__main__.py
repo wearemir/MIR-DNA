@@ -3,10 +3,12 @@ import sys
 from pathlib import Path
 import numpy as np
 import soundfile as sf
-from PySide6.QtCore import QThread, Signal, Qt
+from PySide6.QtCore import QThread, Signal, Qt, QUrl
 from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,
- QLabel,QPushButton,QTextEdit,QFileDialog,QCheckBox,QSpinBox,QMessageBox,QSlider,QLineEdit)
+ QLabel,QPushButton,QTextEdit,QFileDialog,QCheckBox,QSpinBox,QMessageBox,QSlider,QLineEdit,
+ QListWidget,QListWidgetItem)
+from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 
 from .engine import analyse, generate_pack
 
@@ -62,6 +64,8 @@ class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle("DNA by MIR"); self.resize(1050,760)
         self.data=None; self.path=None; self.duration=0
+        self.player=QMediaPlayer(self); self.audio=QAudioOutput(self)
+        self.player.setAudioOutput(self.audio); self.audio.setVolume(0.8)
         w=QWidget(); lay=QVBoxLayout(w); lay.setSpacing(10)
         h=QLabel("DNA"); h.setStyleSheet("font-size:42px;font-weight:900;letter-spacing:5px")
         sub=QLabel("BY MIR  /  IMPORT. ANALYSE. RECREATE. PRODUCE.")
@@ -91,6 +95,15 @@ class Window(QMainWindow):
         row.addWidget(QLabel("Variations")); self.n=QSpinBox(); self.n.setRange(1,16); self.n.setValue(5); row.addWidget(self.n)
         self.gb=QPushButton("GENERATE WAVS"); self.gb.setEnabled(False); self.gb.clicked.connect(self.generate); row.addWidget(self.gb)
         lay.addLayout(row)
+        lay.addWidget(QLabel("GENERATED SOUNDS — SELECT ONE TO PREVIEW"))
+        self.results=QListWidget(); self.results.setMinimumHeight(150); self.results.currentItemChanged.connect(self.result_selected)
+        lay.addWidget(self.results)
+        action_row=QHBoxLayout()
+        self.preview=QPushButton("▶ PREVIEW"); self.preview.setEnabled(False); self.preview.clicked.connect(self.preview_sound)
+        self.throw=QPushButton("🗑 THROW AWAY"); self.throw.setEnabled(False); self.throw.clicked.connect(self.throw_away)
+        self.like=QPushButton("👍 KEEP / LIKE"); self.like.setEnabled(False); self.like.clicked.connect(self.like_sound)
+        action_row.addWidget(self.preview); action_row.addWidget(self.throw); action_row.addWidget(self.like)
+        lay.addLayout(action_row)
         save_row=QHBoxLayout()
         save_row.addWidget(QLabel("SAVE WAVS TO"))
         default_folder=str(Path.home()/"Documents"/"DNA by MIR"/"Sound Packs")
@@ -159,7 +172,47 @@ class Window(QMainWindow):
             return
         try:
             made=generate_pack(self.data,kinds,self.n.value(),folder)
-            QMessageBox.information(self,"DNA",f"Exported {len(made)} WAV files to:\n{folder}")
+            self.player.stop(); self.results.clear()
+            for path in made:
+                item=QListWidgetItem(f"{path.parent.name}  |  {path.name}")
+                item.setData(Qt.ItemDataRole.UserRole,str(path)); self.results.addItem(item)
+            if made: self.results.setCurrentRow(0)
+            QMessageBox.information(self,"DNA",f"Generated {len(made)} WAV files. Preview each one, then like or throw away the ones you don't want.")
+        except Exception as e: self.fail(str(e))
+    def result_selected(self,current,previous):
+        enabled=current is not None
+        self.preview.setEnabled(enabled); self.throw.setEnabled(enabled); self.like.setEnabled(enabled)
+    def preview_sound(self):
+        item=self.results.currentItem()
+        if not item: return
+        path=Path(item.data(Qt.ItemDataRole.UserRole))
+        if path.exists():
+            self.player.stop(); self.player.setSource(QUrl.fromLocalFile(str(path))); self.player.play()
+    def throw_away(self):
+        item=self.results.currentItem()
+        if not item: return
+        path=Path(item.data(Qt.ItemDataRole.UserRole)); self.player.stop()
+        try:
+            if path.exists(): path.unlink()
+            self.results.takeItem(self.results.row(item))
+            self.status.setText(f"Thrown away: {path.name}")
+        except Exception as e: self.fail(str(e))
+    def like_sound(self):
+        item=self.results.currentItem()
+        if not item: return
+        path=Path(item.data(Qt.ItemDataRole.UserRole))
+        try:
+            liked=path.parent.parent/"LIKED"; liked.mkdir(parents=True,exist_ok=True)
+            destination=liked/path.name
+            if destination.exists():
+                n=2
+                while (liked/f"{path.stem}_{n}{path.suffix}").exists(): n+=1
+                destination=liked/f"{path.stem}_{n}{path.suffix}"
+            self.player.stop(); path.replace(destination)
+            item.setData(Qt.ItemDataRole.UserRole,str(destination))
+            item.setText(f"👍 LIKED  |  {destination.name}")
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+            self.status.setText(f"Kept in LIKED: {destination}")
         except Exception as e: self.fail(str(e))
     def fail(self,msg):
         self.status.setText("Operation failed."); self.ab.setEnabled(True)
