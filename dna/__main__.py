@@ -71,18 +71,20 @@ class Window(QMainWindow):
         sub=QLabel("BY MIR  /  IMPORT. ANALYSE. RECREATE. PRODUCE.")
         sub.setStyleSheet("color:#aaa;letter-spacing:2px")
         lay.addWidget(h); lay.addWidget(sub)
-        self.status=QLabel("Import a reference track, then select the section to analyse."); lay.addWidget(self.status)
-        row=QHBoxLayout(); b=QPushButton("IMPORT REFERENCE"); b.clicked.connect(self.pick); row.addWidget(b)
+        self.status=QLabel("START HERE  •  Import a track, choose a section if you want, then analyse and generate.")
+        self.status.setStyleSheet("color:#bbb;padding:5px")
+        lay.addWidget(self.status)
+        row=QHBoxLayout(); b=QPushButton("1  ·  IMPORT TRACK"); b.clicked.connect(self.pick); row.addWidget(b)
         self.file=QLabel("No track loaded"); row.addWidget(self.file,1); lay.addLayout(row)
         self.wave=Waveform(); lay.addWidget(self.wave)
-        self.times=QLabel("Selected: 00:00.000 – 00:00.000"); lay.addWidget(self.times)
+        self.times=QLabel("2  ·  SELECT A SECTION  (optional — drag the waveform edges, or use the full track)"); lay.addWidget(self.times)
         self.wave.selectionChanged.connect(self.selection_changed)
         row=QHBoxLayout()
         self.playhead=QSlider(Qt.Orientation.Horizontal); self.playhead.setRange(0,1000); self.playhead.setValue(0)
         self.playhead.setToolTip("Scrub through the reference track")
         row.addWidget(QLabel("SCRUB")); row.addWidget(self.playhead,1); lay.addLayout(row)
         row=QHBoxLayout()
-        self.ab=QPushButton("ANALYSE SELECTED AREA"); self.ab.setEnabled(False); self.ab.clicked.connect(self.run_analysis); row.addWidget(self.ab)
+        self.ab=QPushButton("3  ·  ANALYSE & GENERATE"); self.ab.setEnabled(False); self.ab.clicked.connect(self.run_analysis); row.addWidget(self.ab)
         full=QPushButton("USE FULL TRACK"); full.clicked.connect(self.full_track); row.addWidget(full)
         lay.addLayout(row)
         self.out=QTextEdit(); self.out.setReadOnly(True); self.out.setPlaceholderText("Kick, bass and synth analysis results appear here."); lay.addWidget(self.out,1)
@@ -93,9 +95,9 @@ class Window(QMainWindow):
         self.s=QCheckBox("SYNTH"); self.s.setChecked(True)
         for x in (self.k,self.bass,self.s): row.addWidget(x)
         row.addWidget(QLabel("Variations")); self.n=QSpinBox(); self.n.setRange(1,16); self.n.setValue(5); row.addWidget(self.n)
-        self.gb=QPushButton("GENERATE WAVS"); self.gb.setEnabled(False); self.gb.clicked.connect(self.generate); row.addWidget(self.gb)
+        self.gb=QPushButton("REGENERATE VARIATIONS"); self.gb.setEnabled(False); self.gb.clicked.connect(self.generate); row.addWidget(self.gb)
         lay.addLayout(row)
-        lay.addWidget(QLabel("GENERATED SOUNDS — SELECT ONE TO PREVIEW"))
+        lay.addWidget(QLabel("YOUR SOUNDS  ·  Select a sound, preview it, then keep or throw it away"))
         self.results=QListWidget(); self.results.setMinimumHeight(150); self.results.currentItemChanged.connect(self.result_selected)
         lay.addWidget(self.results)
         action_row=QHBoxLayout()
@@ -142,7 +144,8 @@ class Window(QMainWindow):
     def run_analysis(self):
         a,b=self.wave.start,self.wave.end
         if not self.path or b-a<.01: return
-        self.ab.setEnabled(False); self.status.setText("Analysing selected section locally…")
+        self.ab.setEnabled(False); self.gb.setEnabled(False)
+        self.status.setText("Analysing your selection… DNA will generate the sounds automatically.")
         self.worker=Worker(self.path,a*self.duration,b*self.duration)
         self.worker.done.connect(self.show_analysis); self.worker.error.connect(self.fail); self.worker.start()
     def show_analysis(self,d):
@@ -158,7 +161,9 @@ class Window(QMainWindow):
             "Measurements describe the selected mix section and guide original sound generation. "
             "The original track is not exported or saved as separated stems."
         )
-        self.status.setText("Selected section analysed."); self.ab.setEnabled(True); self.gb.setEnabled(True)
+        self.status.setText("Analysis complete. Generating your sounds…")
+        self.ab.setEnabled(True)
+        self.generate()
     def choose_save_folder(self):
         current=self.save_path.text().strip() or str(Path.home())
         folder=QFileDialog.getExistingDirectory(self,"Choose WAV export folder",current)
@@ -195,7 +200,7 @@ class Window(QMainWindow):
         try:
             if path.exists(): path.unlink()
             self.results.takeItem(self.results.row(item))
-            self.status.setText(f"Thrown away: {path.name}")
+            self.status.setText(f"Thrown away: {path.name}  ·  Select another sound to continue.")
         except Exception as e: self.fail(str(e))
     def like_sound(self):
         item=self.results.currentItem()
@@ -212,7 +217,7 @@ class Window(QMainWindow):
             item.setData(Qt.ItemDataRole.UserRole,str(destination))
             item.setText(f"👍 LIKED  |  {destination.name}")
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsSelectable)
-            self.status.setText(f"Kept in LIKED: {destination}")
+            self.status.setText(f"Added to LIKED: {destination.name}")
         except Exception as e: self.fail(str(e))
     def fail(self,msg):
         self.status.setText("Operation failed."); self.ab.setEnabled(True)
