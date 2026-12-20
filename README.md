@@ -1,13 +1,15 @@
-# DNA by EXODUS
+# DNA
 
-**DNA by EXODUS** is a Windows-first, offline sound-design assistant. Import a reference track, analyse its overall sonic characteristics, generate original kick, bass and synth variations, then export WAV files for FL Studio.
+**EXODUS**
+
+**DNA** is a Windows-first, offline sound-design assistant. Import a reference track, analyse its overall sonic characteristics, generate original kick, bass and synth variations, then export WAV files for FL Studio.
 
 ## Scope
 - Kick, bass and synth only.
 - Local processing; no paid APIs, subscriptions or cloud inference.
 - CPU-first design with bounded analysis workloads.
 - Original synthesis guided by measurements, not copying the reference recording.
-- WAV export to `Documents/DNA by EXODUS/Sound Packs`.
+- WAV export to `Documents/DNA/Sound Packs`.
 
 ## v0.5
 This first code milestone provides a desktop interface, lightweight whole-mix analysis (low/mid/high energy, approximate tonal centre, brightness, transient activity and low-band pulse variation), and basic original kick/bass/synth WAV generation.

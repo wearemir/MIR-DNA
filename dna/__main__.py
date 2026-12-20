@@ -62,15 +62,15 @@ class Worker(QThread):
 
 class Window(QMainWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle("DNA by EXODUS"); self.resize(1050,760)
+        super().__init__(); self.setWindowTitle("DNA — EXODUS"); self.resize(1050,760)
         self.data=None; self.path=None; self.duration=0
         self.player=QMediaPlayer(self); self.audio=QAudioOutput(self)
         self.player.setAudioOutput(self.audio); self.audio.setVolume(0.8)
         self.player.positionChanged.connect(self.playback_position)
         self.player.durationChanged.connect(self.playback_duration)
         w=QWidget(); lay=QVBoxLayout(w); lay.setSpacing(10)
-        h=QLabel("DNA by EXODUS"); h.setStyleSheet("font-size:42px;font-weight:900;letter-spacing:5px")
-        sub=QLabel("BY EXODUS  /  SOUND EXTRACTION & RECONSTRUCTION")
+        h=QLabel("DNA"); h.setStyleSheet("font-size:42px;font-weight:900;letter-spacing:5px")
+        sub=QLabel("EXODUS  /  SOUND EXTRACTION & RECONSTRUCTION")
         sub.setStyleSheet("color:#aaa;letter-spacing:2px")
         lay.addWidget(h); lay.addWidget(sub)
         self.status=QLabel("START HERE  •  Import a track, choose a section if you want, then analyse and generate.")
@@ -114,7 +114,7 @@ class Window(QMainWindow):
         lay.addLayout(action_row)
         save_row=QHBoxLayout()
         save_row.addWidget(QLabel("SAVE WAVS TO"))
-        default_folder=str(Path.home()/"Documents"/"DNA by EXODUS"/"Sound Packs")
+        default_folder=str(Path.home()/"Documents"/"DNA"/"Sound Packs")
         self.save_path=QLineEdit(default_folder)
         self.save_path.setPlaceholderText("Choose where generated WAV files will be saved")
         save_row.addWidget(self.save_path,1)
