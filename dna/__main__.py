@@ -62,15 +62,15 @@ class Worker(QThread):
 
 class Window(QMainWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle("EXODUS"); self.resize(1050,760)
+        super().__init__(); self.setWindowTitle("DNA by EXODUS"); self.resize(1050,760)
         self.data=None; self.path=None; self.duration=0
         self.player=QMediaPlayer(self); self.audio=QAudioOutput(self)
         self.player.setAudioOutput(self.audio); self.audio.setVolume(0.8)
         self.player.positionChanged.connect(self.playback_position)
         self.player.durationChanged.connect(self.playback_duration)
         w=QWidget(); lay=QVBoxLayout(w); lay.setSpacing(10)
-        h=QLabel("EXODUS"); h.setStyleSheet("font-size:42px;font-weight:900;letter-spacing:5px")
-        sub=QLabel("SOUND EXTRACTION & RECONSTRUCTION")
+        h=QLabel("DNA by EXODUS"); h.setStyleSheet("font-size:42px;font-weight:900;letter-spacing:5px")
+        sub=QLabel("BY EXODUS  /  SOUND EXTRACTION & RECONSTRUCTION")
         sub.setStyleSheet("color:#aaa;letter-spacing:2px")
         lay.addWidget(h); lay.addWidget(sub)
         self.status=QLabel("START HERE  •  Import a track, choose a section if you want, then analyse and generate.")
@@ -114,7 +114,7 @@ class Window(QMainWindow):
         lay.addLayout(action_row)
         save_row=QHBoxLayout()
         save_row.addWidget(QLabel("SAVE WAVS TO"))
-        default_folder=str(Path.home()/"Documents"/"EXODUS"/"Sound Packs")
+        default_folder=str(Path.home()/"Documents"/"DNA by EXODUS"/"Sound Packs")
         self.save_path=QLineEdit(default_folder)
         self.save_path.setPlaceholderText("Choose where generated WAV files will be saved")
         save_row.addWidget(self.save_path,1)
@@ -176,7 +176,7 @@ class Window(QMainWindow):
         if folder: self.save_path.setText(folder)
     def generate(self):
         kinds=[name for name,box in (("kick",self.k),("bass",self.bass),("synth",self.s)) if box.isChecked()]
-        if not kinds: QMessageBox.information(self,"EXODUS","Select kick, bass or synth."); return
+        if not kinds: QMessageBox.information(self,"DNA by EXODUS","Select kick, bass or synth."); return
         folder=Path(self.save_path.text().strip()).expanduser()
         if not self.save_path.text().strip():
             QMessageBox.information(self,"DNA","Choose a folder for the generated WAV files.")
