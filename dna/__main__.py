@@ -7,7 +7,7 @@ from PySide6.QtCore import QThread, Signal, Qt, QUrl
 from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,
  QLabel,QPushButton,QTextEdit,QFileDialog,QCheckBox,QSpinBox,QMessageBox,QSlider,QLineEdit,
- QListWidget,QListWidgetItem)
+ QListWidget,QListWidgetItem,QProgressBar)
 from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 
 from .engine import analyse, generate_pack
@@ -66,6 +66,8 @@ class Window(QMainWindow):
         self.data=None; self.path=None; self.duration=0
         self.player=QMediaPlayer(self); self.audio=QAudioOutput(self)
         self.player.setAudioOutput(self.audio); self.audio.setVolume(0.8)
+        self.player.positionChanged.connect(self.playback_position)
+        self.player.durationChanged.connect(self.playback_duration)
         w=QWidget(); lay=QVBoxLayout(w); lay.setSpacing(10)
         h=QLabel("EXODUS"); h.setStyleSheet("font-size:42px;font-weight:900;letter-spacing:5px")
         sub=QLabel("SOUND EXTRACTION & RECONSTRUCTION")
@@ -100,6 +102,10 @@ class Window(QMainWindow):
         lay.addWidget(QLabel("YOUR SOUNDS  ·  Select a sound, preview it, then keep or throw it away"))
         self.results=QListWidget(); self.results.setMinimumHeight(150); self.results.currentItemChanged.connect(self.result_selected)
         lay.addWidget(self.results)
+        self.playback=QProgressBar(); self.playback.setRange(0,1000); self.playback.setValue(0)
+        self.playback.setTextVisible(False); self.playback.setFixedHeight(5)
+        self.playback.setStyleSheet("QProgressBar{background:#292018;border:0;border-radius:2px} QProgressBar::chunk{background:#ff4a12;border-radius:2px}")
+        lay.addWidget(self.playback)
         action_row=QHBoxLayout()
         self.preview=QPushButton("▶ PREVIEW"); self.preview.setEnabled(False); self.preview.clicked.connect(self.preview_sound)
         self.throw=QPushButton("🗑 THROW AWAY"); self.throw.setEnabled(False); self.throw.clicked.connect(self.throw_away)
@@ -187,11 +193,22 @@ class Window(QMainWindow):
     def result_selected(self,current,previous):
         enabled=current is not None
         self.preview.setEnabled(enabled); self.throw.setEnabled(enabled); self.like.setEnabled(enabled)
+        if current is not None:
+            self.preview_sound()
+    def playback_duration(self,duration):
+        if duration>0:
+            self.playback.setValue(min(1000,int(self.player.position()*1000/duration)))
+        else:
+            self.playback.setValue(0)
+    def playback_position(self,position):
+        duration=self.player.duration()
+        self.playback.setValue(min(1000,int(position*1000/duration)) if duration>0 else 0)
     def preview_sound(self):
         item=self.results.currentItem()
         if not item: return
         path=Path(item.data(Qt.ItemDataRole.UserRole))
         if path.exists():
+            self.playback.setValue(0)
             self.player.stop(); self.player.setSource(QUrl.fromLocalFile(str(path))); self.player.play()
     def throw_away(self):
         item=self.results.currentItem()
