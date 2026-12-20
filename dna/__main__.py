@@ -14,7 +14,7 @@ class Waveform(QWidget):
     selectionChanged = Signal(float, float)
     def __init__(self):
         super().__init__(); self.setMinimumHeight(105); self.setMouseTracking(True)
-        self.peaks=np.zeros(800,dtype=np.float32); self.start=.0; self.end=1.0; self.drag=None
+        self.peaks=np.zeros(800,dtype=np.float32); self.start=.0; self.end=1.0; self.playhead=0.0; self.drag=None
     def set_audio(self,path):
         info=sf.info(path); total=info.frames; bins=len(self.peaks)
         values=[]
@@ -36,7 +36,7 @@ class Waveform(QWidget):
         x1=int(self.start*w); x2=int(self.end*w)
         p.fillRect(x1,0,max(1,x2-x1),h,Qt.GlobalColor.white if False else Qt.GlobalColor.transparent)
         p.setPen(QPen(Qt.GlobalColor.white,2)); p.drawRect(x1,2,max(2,x2-x1),h-5)
-        p.drawLine(x1,0,x1,h); p.drawLine(x2,0,x2,h)
+        p.drawLine(x1,0,x1,h); p.drawLine(x2,0,x2,h)\n        px=int(self.playhead*w); p.setPen(QPen(Qt.GlobalColor.white,2,Qt.PenStyle.DotLine)); p.drawLine(px,0,px,h)
     def mousePressEvent(self,e):
         x=max(0,min(1,e.position().x()/max(1,self.width())))
         self.drag="start" if abs(x-self.start)<abs(x-self.end) else "end"
