@@ -1,37 +1,23 @@
-# MIR DNA
+# DNA by MIR
 
-**Import. Analyse. Recreate. Produce.**
+**DNA** is a Windows-first, offline sound-design assistant. Import a reference track, analyse its overall sonic characteristics, generate original kick, bass and synth variations, then export WAV files for FL Studio.
 
-MIR DNA is a Windows-first, offline sound-design assistant for creating original kick, bass and synth sounds guided by an audio reference. It is designed for lightweight FL Studio workflows and exports WAV files that can be dragged directly into a project.
+## Scope
+- Kick, bass and synth only.
+- Local processing; no paid APIs, subscriptions or cloud inference.
+- CPU-first design with bounded analysis workloads.
+- Original synthesis guided by measurements, not copying the reference recording.
+- WAV export to `Documents/DNA by MIR/Sound Packs`.
 
-## Product scope
+## v0.5
+This first code milestone provides a desktop interface, lightweight whole-mix analysis (low/mid/high energy, approximate tonal centre, brightness, transient activity and low-band pulse variation), and basic original kick/bass/synth WAV generation.
 
-- Import a local audio reference (WAV recommended).
-- Analyse kick, bass and synth characteristics from the reference.
-- Generate original sound variations guided by those measurements.
-- Audition and export WAV files for use in FL Studio.
+**Important limitation:** a mixed track is not isolated stems. These measurements cannot reliably tell the exact kick, bass or synth apart. Local stem separation and per-stem analysis are planned follow-up work and are not claimed as implemented in this build.
 
-No cloud inference, paid APIs, subscriptions, drum loops or percussion-generation features are part of the product.
+## Install
+Windows 10/11, Python 3.10+.
 
-## v0.5 development focus
+1. Run `install.bat`.
+2. Run `run.bat`.
 
-The next milestone improves the reference-analysis engine: transient and low-frequency profiling for kick, sustained low-end profiling for bass, and harmonic/brightness profiling for synth material. The app must be honest about what can and cannot be separated from a mixed reference. A mixed track is not the same as isolated stems; reliable stem separation will be an optional, local processing stage once its model/runtime can be made practical for 16 GB RAM and a GTX 1050 Ti, with CPU fallback.
-
-## Hardware target
-
-- Windows 10/11, 64-bit
-- Python 3.10+
-- 16 GB RAM recommended
-- NVIDIA GTX 1050 Ti or CPU-only fallback
-
-## Run
-
-1. Install Python 3.10 or newer.
-2. Run `install.bat`.
-3. Run `run.bat`.
-
-WAV is the recommended reference format. All generated sounds are original synthesis, not copies of the reference recording.
-
-## Status
-
-Early development. v0.5 is focused on improving analysis and sound-generation relevance; it does not claim perfect source separation or exact sound cloning.
+WAV is recommended for reference audio. Output files are 24-bit WAV.
