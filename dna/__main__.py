@@ -1,32 +1,87 @@
 from __future__ import annotations
 import sys
 from pathlib import Path
-from PySide6.QtCore import QThread, Signal
+import numpy as np
+import soundfile as sf
+from PySide6.QtCore import QThread, Signal, Qt
+from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,
- QLabel,QPushButton,QTextEdit,QFileDialog,QCheckBox,QSpinBox,QMessageBox)
+ QLabel,QPushButton,QTextEdit,QFileDialog,QCheckBox,QSpinBox,QMessageBox,QSlider)
+
 from .engine import analyse, generate_pack
+
+class Waveform(QWidget):
+    selectionChanged = Signal(float, float)
+    def __init__(self):
+        super().__init__(); self.setMinimumHeight(105); self.setMouseTracking(True)
+        self.peaks=np.zeros(800,dtype=np.float32); self.start=.0; self.end=1.0; self.drag=None
+    def set_audio(self,path):
+        info=sf.info(path); total=info.frames; bins=len(self.peaks)
+        values=[]
+        with sf.SoundFile(path) as f:
+            for i in range(bins):
+                a=int(i*total/bins); b=max(a+1,int((i+1)*total/bins))
+                f.seek(a); chunk=f.read(min(b-a,2048),dtype="float32",always_2d=True)
+                values.append(float(np.max(np.abs(chunk))) if chunk.size else 0)
+        self.peaks=np.asarray(values,dtype=np.float32); self.start=0.; self.end=1.; self.update()
+    def set_selection(self,a,b):
+        self.start=max(0,min(.999,a)); self.end=max(self.start+.001,min(1,b)); self.update()
+    def paintEvent(self,event):
+        p=QPainter(self); p.fillRect(self.rect(),Qt.GlobalColor.black)
+        w=self.width(); h=self.height(); mid=h//2
+        p.setPen(QPen(Qt.GlobalColor.gray,1))
+        for i,v in enumerate(self.peaks):
+            x=int(i*w/len(self.peaks)); amp=max(2,int(v*(h*.42)))
+            p.drawLine(x,mid-amp,x,mid+amp)
+        x1=int(self.start*w); x2=int(self.end*w)
+        p.fillRect(x1,0,max(1,x2-x1),h,Qt.GlobalColor.white if False else Qt.GlobalColor.transparent)
+        p.setPen(QPen(Qt.GlobalColor.white,2)); p.drawRect(x1,2,max(2,x2-x1),h-5)
+        p.drawLine(x1,0,x1,h); p.drawLine(x2,0,x2,h)
+    def mousePressEvent(self,e):
+        x=max(0,min(1,e.position().x()/max(1,self.width())))
+        self.drag="start" if abs(x-self.start)<abs(x-self.end) else "end"
+        self._move(x)
+    def mouseMoveEvent(self,e):
+        if self.drag: self._move(max(0,min(1,e.position().x()/max(1,self.width()))))
+    def mouseReleaseEvent(self,e): self.drag=None
+    def _move(self,x):
+        if self.drag=="start": self.start=min(x,self.end-.01)
+        else: self.end=max(x,self.start+.01)
+        self.start=max(0,self.start); self.end=min(1,self.end)
+        self.update(); self.selectionChanged.emit(self.start,self.end)
 
 class Worker(QThread):
     done=Signal(dict); error=Signal(str)
-    def __init__(self,path): super().__init__(); self.path=path
+    def __init__(self,path,start,end): super().__init__(); self.path=path; self.start_s=start; self.end_s=end
     def run(self):
-        try: self.done.emit(analyse(self.path))
+        try: self.done.emit(analyse(self.path,self.start_s,self.end_s))
         except Exception as e: self.error.emit(str(e))
 
 class Window(QMainWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle("DNA by MIR"); self.resize(820,580)
-        self.data=None; self.path=None
-        w=QWidget(); lay=QVBoxLayout(w)
-        h=QLabel("DNA"); h.setStyleSheet("font-size:42px;font-weight:900")
+        super().__init__(); self.setWindowTitle("DNA by MIR"); self.resize(1050,760)
+        self.data=None; self.path=None; self.duration=0
+        w=QWidget(); lay=QVBoxLayout(w); lay.setSpacing(10)
+        h=QLabel("DNA"); h.setStyleSheet("font-size:42px;font-weight:900;letter-spacing:5px")
         sub=QLabel("BY MIR  /  IMPORT. ANALYSE. RECREATE. PRODUCE.")
         sub.setStyleSheet("color:#aaa;letter-spacing:2px")
         lay.addWidget(h); lay.addWidget(sub)
-        self.status=QLabel("Import a reference track (WAV recommended)."); lay.addWidget(self.status)
+        self.status=QLabel("Import a reference track, then select the section to analyse."); lay.addWidget(self.status)
         row=QHBoxLayout(); b=QPushButton("IMPORT REFERENCE"); b.clicked.connect(self.pick); row.addWidget(b)
-        self.ab=QPushButton("ANALYSE REFERENCE"); self.ab.setEnabled(False); self.ab.clicked.connect(self.run_analysis); row.addWidget(self.ab); lay.addLayout(row)
-        self.out=QTextEdit(); self.out.setReadOnly(True); self.out.setPlaceholderText("Analysis results appear here."); lay.addWidget(self.out,1)
-        lay.addWidget(QLabel("GENERATE ORIGINAL SOUNDS"))
+        self.file=QLabel("No track loaded"); row.addWidget(self.file,1); lay.addLayout(row)
+        self.wave=Waveform(); lay.addWidget(self.wave)
+        self.times=QLabel("Selected: 00:00.000 – 00:00.000"); lay.addWidget(self.times)
+        self.wave.selectionChanged.connect(self.selection_changed)
+        row=QHBoxLayout()
+        self.playhead=QSlider(Qt.Orientation.Horizontal); self.playhead.setRange(0,1000); self.playhead.setValue(0)
+        self.playhead.setToolTip("Scrub through the reference track")
+        row.addWidget(QLabel("SCRUB")); row.addWidget(self.playhead,1); lay.addLayout(row)
+        row=QHBoxLayout()
+        self.ab=QPushButton("ANALYSE SELECTED AREA"); self.ab.setEnabled(False); self.ab.clicked.connect(self.run_analysis); row.addWidget(self.ab)
+        full=QPushButton("USE FULL TRACK"); full.clicked.connect(self.full_track); row.addWidget(full)
+        lay.addLayout(row)
+        self.out=QTextEdit(); self.out.setReadOnly(True); self.out.setPlaceholderText("Kick, bass and synth analysis results appear here."); lay.addWidget(self.out,1)
+        lay.addWidget(QLabel("RECREATE ORIGINAL SOUNDS"))
         row=QHBoxLayout()
         self.k=QCheckBox("KICK"); self.k.setChecked(True)
         self.bass=QCheckBox("BASS"); self.bass.setChecked(True)
@@ -35,29 +90,52 @@ class Window(QMainWindow):
         row.addWidget(QLabel("Variations")); self.n=QSpinBox(); self.n.setRange(1,16); self.n.setValue(5); row.addWidget(self.n)
         self.gb=QPushButton("GENERATE WAVS"); self.gb.setEnabled(False); self.gb.clicked.connect(self.generate); row.addWidget(self.gb)
         lay.addLayout(row)
-        note=QLabel("Offline • CPU-first • WAV export • No paid API • No cloud processing")
+        note=QLabel("Offline • CPU-first • Only generated sounds are exported • Original audio is not exported as stems")
         note.setStyleSheet("color:#888"); lay.addWidget(note)
-        self.setCentralWidget(w); self.setStyleSheet("QMainWindow,QWidget{background:#111;color:#eee} QPushButton{background:#292929;padding:10px;border:1px solid #555} QTextEdit{background:#191919;border:1px solid #444}")
+        self.setCentralWidget(w)
+        self.setStyleSheet("""
+        QMainWindow,QWidget{background:#101010;color:#eee}
+        QPushButton{background:#202020;color:#fff;padding:11px;border:1px solid #777;border-radius:5px;font-weight:600}
+        QPushButton:hover{border:1px solid white;background:#303030}
+        QTextEdit{background:#171717;border:1px solid #555;padding:8px}
+        QSlider::groove:horizontal{height:7px;background:#444;border-radius:3px}
+        QSlider::handle:horizontal{width:15px;background:white;margin:-6px 0;border-radius:7px}
+        """)
     def pick(self):
         p,_=QFileDialog.getOpenFileName(self,"Select reference","","Audio (*.wav *.flac *.ogg *.aif *.aiff)")
-        if p: self.path=p; self.status.setText(Path(p).name); self.ab.setEnabled(True)
+        if p:
+            try:
+                self.path=p; self.duration=float(sf.info(p).duration); self.wave.set_audio(p)
+                self.file.setText(Path(p).name); self.ab.setEnabled(True); self.data=None; self.gb.setEnabled(False)
+                self.selection_changed(0,1); self.status.setText("Drag across the waveform to choose the section to analyse.")
+            except Exception as e: self.fail(str(e))
+    def selection_changed(self,a,b):
+        if self.duration:
+            self.times.setText(f"Selected: {self.stamp(a*self.duration)} – {self.stamp(b*self.duration)}  ({b-a:.1%} of track)")
+    def stamp(self,s):
+        m=int(s//60); return f"{m:02d}:{s-m*60:06.3f}"
+    def full_track(self):
+        self.wave.set_selection(0,1); self.selection_changed(0,1)
     def run_analysis(self):
-        self.ab.setEnabled(False); self.status.setText("Analysing locally…")
-        self.worker=Worker(self.path); self.worker.done.connect(self.show_analysis); self.worker.error.connect(self.fail); self.worker.start()
+        a,b=self.wave.start,self.wave.end
+        if not self.path or b-a<.01: return
+        self.ab.setEnabled(False); self.status.setText("Analysing selected section locally…")
+        self.worker=Worker(self.path,a*self.duration,b*self.duration)
+        self.worker.done.connect(self.show_analysis); self.worker.error.connect(self.fail); self.worker.start()
     def show_analysis(self,d):
         self.data=d
         self.out.setPlainText(
-            "REFERENCE DNA — WHOLE MIX ESTIMATES\n"
-            f"Duration: {d['duration']:.1f}s    Sample rate: {d['sample_rate']} Hz\n"
+            "REFERENCE DNA — SELECTED SECTION\n"
+            f"Analysed: {self.stamp(d['selection_start'])} – {self.stamp(d['selection_end'])} ({d['duration']:.2f}s)\n"
             f"Approx. tonal centre: {d['key']}\n"
             f"Low / mid / high energy: {d['low']:.1%} / {d['mid']:.1%} / {d['high']:.1%}\n"
             f"Spectral brightness: {d['brightness']:.0f} Hz\n"
             f"Transient activity: {d['transient']:.3f}\n"
             f"Low-band pulse variation: {d['low_pulse']:.3f}\n\n"
-            "These are whole-mix measurements, not isolated stems. They guide original synthesis; "
-            "they do not identify or clone the exact source sounds. Local stem separation is a later milestone."
+            "Measurements describe the selected mix section and guide original sound generation. "
+            "The original track is not exported or saved as separated stems."
         )
-        self.status.setText("Analysis complete."); self.ab.setEnabled(True); self.gb.setEnabled(True)
+        self.status.setText("Selected section analysed."); self.ab.setEnabled(True); self.gb.setEnabled(True)
     def generate(self):
         kinds=[name for name,box in (("kick",self.k),("bass",self.bass),("synth",self.s)) if box.isChecked()]
         if not kinds: QMessageBox.information(self,"DNA","Select kick, bass or synth."); return
