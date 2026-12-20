@@ -79,11 +79,38 @@ def _synth(i,d):
     brightness=np.clip(d["brightness"]/6000,.15,1.5)
     return np.tanh(tone*env*(1.2+brightness+i*.08))*.28
 
+def _fingerprint(y):
+    y=np.asarray(y,dtype=np.float32)
+    n=len(y); spec=np.abs(np.fft.rfft(y*np.hanning(n)))
+    f=np.fft.rfftfreq(n,1/SR); total=spec.sum()+1e-12
+    bands=[]
+    for lo,hi in ((25,150),(150,2000),(2000,10000)):
+        m=(f>=lo)&(f<hi); bands.append(float(spec[m].sum()/total))
+    centroid=float((f*spec).sum()/total)/10000
+    frame=max(128,int(SR*.02)); count=max(1,n//frame)
+    rms=np.sqrt(np.mean(y[:count*frame].reshape(count,frame)**2,axis=1)+1e-12)
+    crest=float(np.sqrt(np.mean(y*y)+1e-12)/(np.max(np.abs(y))+1e-9))
+    attack=float(np.max(np.diff(rms,prepend=0))/(np.max(rms)+1e-9))
+    decay=float(np.mean(rms[max(1,count//2):])/(np.mean(rms[:max(1,count//2)])+1e-9))
+    return np.asarray([*bands,centroid,crest,attack,decay],dtype=np.float32)
+
 def generate_pack(data,kinds,count,root):
     root.mkdir(parents=True,exist_ok=True); made=[]
+    # Compare generated candidates against broad spectral and envelope traits
+    # extracted from the selected reference section. Ranking is heuristic.
+    target=np.asarray(data.get("fingerprint") or [
+        data["low"],data["mid"],data["high"],data["brightness"]/10000,
+        .35,data["transient"],data["low_pulse"]],dtype=np.float32)
+    weights=np.asarray([1.4,1.0,1.1,.8,.55,.65,.65],dtype=np.float32)
     for kind in kinds:
         folder=root/kind.upper(); folder.mkdir(exist_ok=True)
-        for i in range(count):
+        candidates=[]
+        for i in range(max(count*4,count)):
             y={"kick":_kick,"bass":_bass,"synth":_synth}[kind](i,data)
-            p=folder/f"DNA_{kind.upper()}_{i+1:02d}.wav"; _save(p,y); made.append(p)
+            score=float(np.sqrt(np.mean((( _fingerprint(y)-target)*weights)**2)))
+            candidates.append((score,y))
+        candidates.sort(key=lambda item:item[0])
+        for rank,(score,y) in enumerate(candidates[:count],1):
+            p=folder/f"DNA_{kind.upper()}_{rank:02d}_MATCH{max(0,100-score*100):02.0f}.wav"
+            _save(p,y); made.append(p)
     return made
